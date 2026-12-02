@@ -1,6 +1,6 @@
 {
     "name": "com.chartboost.mediation.unity.adapter.bidmachine",
-    "version": "5.1.15",
+    "version": "5.2.0",
     "license": "MIT",
     "displayName": "Chartboost Mediation Adapter - BidMachine",
     "description": "The Chartboost Mediation Unity SDK Adapter for BidMachine.",
@@ -11,7 +11,7 @@
     "dependencies": {
         "com.chartboost.mediation": "5.0.0",
         "com.chartboost.unity.threading": "1.0.1",
-        "com.chartboost.unity.utilities": "1.0.1",
+        "com.chartboost.unity.utilities": "2.0.0",
         "com.chartboost.unity.logging": "1.0.0"
     },
     "keywords": [

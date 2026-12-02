@@ -1,6 +1,19 @@
 # Changelog
 All notable changes to this project will be documented in this file using the standards as defined at [Keep a Changelog](https://keepachangelog.com/en/1.0.0/). This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0).
 
+### Version 5.2.0 *(2026-11-19)*
+This version of the BidMachine Adapter supports the following native SDK dependencies:
+  * Android: `com.chartboost:chartboost-mediation-adapter-bidmachine:5.4.0.+`
+  * iOS: `ChartboostMediationAdapterBidMachine: ~> 5.4.0.0.1`
+
+### Changed
+- BidMachine 4.0 on Android and iOS. `SetTargetingParams` and `SetPublisherInfo` now pass BidMachine first-party data through the adapters.
+- `VerboseLogging` maps to the adapters' single `logging` flag; BidMachine 4.0 has no separate bid and event logging.
+- Android ignores `TargetingParams.StoreId`: BidMachine 4.0 on Android has no store ID.
+
+### Fixed
+- iOS `SetTargetingParams` applied city and zip as the country, and read the blocked categories with the blocked apps' count.
+
 ### Version 5.1.15 *(2026-09-18)*
 This version of the BidMachine Adapter supports the following native SDK dependencies:
   * Android: `com.chartboost:chartboost-mediation-adapter-bidmachine:5.3.8.+`
