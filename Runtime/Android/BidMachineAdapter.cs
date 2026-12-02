@@ -1,4 +1,6 @@
+using System;
 using Chartboost.Constants;
+using Chartboost.Logging;
 using Chartboost.Mediation.BidMachine.Common;
 using UnityEngine;
 
@@ -84,83 +86,104 @@ namespace Chartboost.Mediation.BidMachine.Android
             }
         }
         
+        // BidMachine 4.0 takes targeting and publisher info as one FirstPartyData; Unity sets the two halves separately.
+        private static readonly object FirstPartyDataLock = new();
+        private static TargetingParams? _targetingParams;
+        private static PublisherInfo? _publisherInfo;
+
         /// <inheritdoc/>
         public void SetTargetingParams(TargetingParams targetingParams)
         {
-            var nativeTargetingParams = new AndroidJavaObject(BidMachineTargetingParams);
-
-            SetString(ref nativeTargetingParams, targetingParams.UserId, FunctionSetUserId);
-            
-            // Gender enum
-            if (targetingParams.Gender.HasValue)
+            lock (FirstPartyDataLock)
             {
-                using var nativeGender = ToNativeGender(targetingParams.Gender.Value);
-                nativeTargetingParams = nativeTargetingParams.Call<AndroidJavaObject>(FunctionSetGender, nativeGender);
+                _targetingParams = targetingParams;
+                ApplyFirstPartyData();
             }
-
-            // uint
-            if (targetingParams.YearOfBirth.HasValue)
-            {
-                using var nativeYearOfBirth = ((int)targetingParams.YearOfBirth.Value).GetNativeInt();
-                nativeTargetingParams = nativeTargetingParams.Call<AndroidJavaObject>(FunctionSetBirthdayYear, nativeYearOfBirth);
-            }
-
-            // Location struct
-            if (targetingParams.Location.HasValue)
-            {
-                using var nativeLocation = ToNativeLocation(targetingParams.Location.Value);
-                nativeTargetingParams = nativeTargetingParams.Call<AndroidJavaObject>(FunctionSetDeviceLocation, nativeLocation);
-            }
-            
-            SetString(ref nativeTargetingParams, targetingParams.Country, FunctionSetCountry);
-            SetString(ref nativeTargetingParams, targetingParams.City, FunctionSetCity);
-            SetString(ref nativeTargetingParams, targetingParams.Zip, FunctionSetZip);
-
-            SetStringArray(ref nativeTargetingParams, targetingParams.Keywords, FunctionSetKeywords);
-
-            AddParametersFromArray(ref nativeTargetingParams, targetingParams.BlockedApps, FunctionAddBlockedApplication);
-            AddParametersFromArray(ref nativeTargetingParams, targetingParams.BlockedCategories, FunctionAddBlockedAdvertiserCategory);
-            AddParametersFromArray(ref nativeTargetingParams, targetingParams.BlockedAdvertisers, FunctionAddBlockedAdvertiserDomain);
-            
-            SetString(ref nativeTargetingParams, targetingParams.StoreUrl, FunctionSetStoreUrl);
-            SetString(ref nativeTargetingParams, targetingParams.StoreCategory, FunctionSetStoreCategory);
-            
-            SetStringArray(ref nativeTargetingParams, targetingParams.StoreSubCategories, FunctionSetStoreSubCategories);
-            
-            // bool
-            if (targetingParams.Paid.HasValue)
-            {
-                using var nativePaid = targetingParams.Paid.Value.GetNativeBool();
-                nativeTargetingParams = nativeTargetingParams.Call<AndroidJavaObject>(FunctionSetPaid, nativePaid);
-            }
-
-            // ExternalUserIds array
-            if (ValidateArray(targetingParams.ExternalUserIds))
-            {
-                using var nativeExternalIds = ToExternalIdsNativeList(targetingParams.ExternalUserIds);
-                nativeTargetingParams = nativeTargetingParams.Call<AndroidJavaObject>(FunctionSetExternalUserIds, nativeExternalIds);
-            }
-
-            using var adapterConfiguration = new AndroidJavaObject(BidMachineAdapterConfiguration);
-            adapterConfiguration.Call(FunctionSetTargetingParams, nativeTargetingParams);
-            nativeTargetingParams.Dispose();
         }
 
         /// <inheritdoc/>
         public void SetPublisherInfo(PublisherInfo publisherInfo)
         {
-            var publisherBuilder = new AndroidJavaObject(BidMachinePublisherBuilder);
+            lock (FirstPartyDataLock)
+            {
+                _publisherInfo = publisherInfo;
+                ApplyFirstPartyData();
+            }
+        }
 
-            SetString(ref publisherBuilder, publisherInfo.Id, FunctionSetId);
-            SetString(ref publisherBuilder, publisherInfo.Name, FunctionSetName);
-            SetString(ref publisherBuilder, publisherInfo.Domain, FunctionSetDomain);
-            AddParametersFromArray(ref publisherBuilder, publisherInfo.Categories, FunctionAddCategory);
+        private static void ApplyFirstPartyData()
+        {
+            try
+            {
+                BuildAndSetFirstPartyData();
+            }
+            catch (Exception e)
+            {
+                LogController.LogException(e);
+            }
+        }
 
-            using var nativePublisherObject = publisherBuilder.Call<AndroidJavaObject>(FunctionBuild);
-            publisherBuilder.Dispose();
-            
+        private static void BuildAndSetFirstPartyData()
+        {
+            using var builder = new AndroidJavaObject(BidMachineFirstPartyDataBuilder);
+
+            if (_targetingParams is { } targeting)
+            {
+                SetString(builder, FunctionSetUserId, targeting.UserId);
+
+                if (targeting.Gender.HasValue)
+                {
+                    using var nativeGender = ToNativeGender(targeting.Gender.Value);
+                    Set(builder, FunctionSetGender, nativeGender);
+                }
+
+                if (targeting.YearOfBirth.HasValue)
+                {
+                    using var nativeYearOfBirth = ((int)targeting.YearOfBirth.Value).GetNativeInt();
+                    Set(builder, FunctionSetYearOfBirth, nativeYearOfBirth);
+                }
+
+                if (targeting.Location.HasValue)
+                {
+                    using var nativeLocation = ToNativeLocation(targeting.Location.Value);
+                    Set(builder, FunctionSetLocation, nativeLocation);
+                }
+
+                SetString(builder, FunctionSetCountry, targeting.Country);
+                SetString(builder, FunctionSetCity, targeting.City);
+                SetString(builder, FunctionSetZip, targeting.Zip);
+                SetList(builder, FunctionSetKeywords, targeting.Keywords);
+                SetList(builder, FunctionSetBlockedApps, targeting.BlockedApps);
+                SetList(builder, FunctionSetBlockedCategories, targeting.BlockedCategories);
+                SetList(builder, FunctionSetBlockedAdvertisers, targeting.BlockedAdvertisers);
+                SetString(builder, FunctionSetStoreUrl, targeting.StoreUrl);
+                SetString(builder, FunctionSetStoreCategory, targeting.StoreCategory);
+                SetList(builder, FunctionSetStoreSubCategories, targeting.StoreSubCategories);
+
+                if (targeting.Paid.HasValue)
+                {
+                    using var nativePaid = targeting.Paid.Value.GetNativeBool();
+                    Set(builder, FunctionSetPaid, nativePaid);
+                }
+
+                if (ValidateArray(targeting.ExternalUserIds))
+                {
+                    using var nativeExternalIds = ToExternalIdsNativeList(targeting.ExternalUserIds);
+                    Set(builder, FunctionSetExternalUserIds, nativeExternalIds);
+                }
+            }
+
+            if (_publisherInfo is { } publisher)
+            {
+                SetString(builder, FunctionSetPublisherId, publisher.Id);
+                SetString(builder, FunctionSetPublisherName, publisher.Name);
+                SetString(builder, FunctionSetPublisherDomain, publisher.Domain);
+                SetList(builder, FunctionSetPublisherCategories, publisher.Categories);
+            }
+
+            using var firstPartyData = builder.Call<AndroidJavaObject>(FunctionBuild);
             using var adapterConfiguration = new AndroidJavaObject(BidMachineAdapterConfiguration);
-            adapterConfiguration.Call(FunctionSetPublisher, nativePublisherObject);
+            adapterConfiguration.Call(FunctionSetFirstPartyData, firstPartyData);
         }
     }
 }

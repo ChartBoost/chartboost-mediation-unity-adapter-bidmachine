@@ -1,6 +1,6 @@
 {
     "name": "Chartboost.Mediation.BidMachine.Tests.Editor",
-    "rootNamespace": "Chartboost.Tests.Editor",
+    "rootNamespace": "Chartboost.Mediation.BidMachine.Tests.Editor",
     "references": [
         "UnityEngine.TestRunner",
         "UnityEditor.TestRunner",

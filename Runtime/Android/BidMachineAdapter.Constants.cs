@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using Chartboost.Constants;
 using Chartboost.Logging;
 using Chartboost.Mediation.BidMachine.Common;
@@ -14,99 +15,86 @@ namespace Chartboost.Mediation.BidMachine.Android
         private const string FunctionSetTestModeEnabled = "setTestModeEnabled";
         private const string FunctionGetIsLoggingEnabled = "isLoggingEnabled";
         private const string FunctionSetLoggingEnabled = "setLoggingEnabled";
-        private const string FunctionSetTargetingParams = "setTargetingParams";
-        private const string FunctionSetPublisher = "setPublisher";
+        private const string FunctionSetFirstPartyData = "setFirstPartyData";
 
-        private const string BidMachineGender = "io.bidmachine.utils.Gender";
-        private const string BidMachineTargetingParams = "io.bidmachine.TargetingParams";
+        private const string BidMachineFirstPartyDataBuilder = "io.bidmachine.model.FirstPartyData$Builder";
         private const string FunctionSetUserId = "setUserId";
         private const string FunctionSetGender = "setGender";
-        private const string FunctionSetBirthdayYear = "setBirthdayYear";
-        private const string FunctionSetDeviceLocation = "setDeviceLocation";
+        private const string FunctionSetYearOfBirth = "setYearOfBirth";
+        private const string FunctionSetKeywords = "setKeywords";
         private const string FunctionSetCountry = "setCountry";
         private const string FunctionSetCity = "setCity";
         private const string FunctionSetZip = "setZip";
-        private const string FunctionAddBlockedApplication = "addBlockedApplication";
-        private const string FunctionAddBlockedAdvertiserCategory = "addBlockedAdvertiserIABCategory";
-        private const string FunctionAddBlockedAdvertiserDomain = "addBlockedAdvertiserDomain";
-        private const string FunctionSetStoreUrl = "setStoreUrl";
-        private const string FunctionSetStoreCategory = "setStoreCategory";
-        private const string FunctionSetPaid = "setPaid";
+        private const string FunctionSetLocation = "setLocation";
         private const string FunctionSetExternalUserIds = "setExternalUserIds";
-        private const string FunctionSetKeywords = "setKeywords";
+        private const string FunctionSetStoreUrl = "setStoreUrl";
+        private const string FunctionSetPaid = "setPaid";
+        private const string FunctionSetStoreCategory = "setStoreCategory";
         private const string FunctionSetStoreSubCategories = "setStoreSubCategories";
-        private const string FunctionFromInt = "fromInt";
+        private const string FunctionSetPublisherId = "setPublisherId";
+        private const string FunctionSetPublisherName = "setPublisherName";
+        private const string FunctionSetPublisherDomain = "setPublisherDomain";
+        private const string FunctionSetPublisherCategories = "setPublisherCategories";
+        private const string FunctionSetBlockedCategories = "setBlockedCategories";
+        private const string FunctionSetBlockedAdvertisers = "setBlockedAdvertisers";
+        private const string FunctionSetBlockedApps = "setBlockedApps";
+        private const string FunctionBuild = "build";
+
+        private const string BidMachineGender = "io.bidmachine.model.Gender";
+        private const string BidMachineGenderFemale = "Female";
+        private const string BidMachineGenderMale = "Male";
+        private const string BidMachineGenderOmitted = "Omitted";
+
+        private const string BidMachineExternalUserId = "io.bidmachine.model.ExternalUserId";
 
         private const string AndroidLocation = "android.location.Location";
         private const string FunctionSetLatitude = "setLatitude";
         private const string FunctionSetLongitude = "setLongitude";
 
-        private const string BidMachinePublisherBuilder = "io.bidmachine.Publisher$Builder";
-        private const string FunctionSetId = "setId";
-        private const string FunctionSetName = "setName";
-        private const string FunctionSetDomain = "setDomain";
-        private const string FunctionAddCategory = "addCategory";
-        private const string FunctionBuild = "build";
-        
-        private const string BidMachineExternalUserId = "io.bidmachine.ExternalUserId";
-
-        private static void SetString(ref AndroidJavaObject targetObject, string value, string function)
+        // Calls a FirstPartyData.Builder setter; it returns the builder, whose extra reference is released here.
+        private static void Set(AndroidJavaObject builder, string function, object value)
         {
-            if (ValidateString(value))
-                targetObject = targetObject.Call<AndroidJavaObject>(function, value);
+            using var _ = builder.Call<AndroidJavaObject>(function, value);
         }
 
-        private static void SetStringArray(ref AndroidJavaObject targetObject, string[] value, string function)
+        private static void SetString(AndroidJavaObject builder, string function, string value)
         {
-            if (!ValidateArray(value)) 
+            if (ValidateString(value))
+                Set(builder, function, value);
+        }
+
+        private static void SetList(AndroidJavaObject builder, string function, IReadOnlyCollection<string> values)
+        {
+            var valid = values?.Where(ValidateString).ToList();
+            if (!ValidateArray(valid))
                 return;
-            // Create object array that will be passed to the CallStatic method
-            var objParams = new object[1];
-            // By assigning item 1 in the object[], you are preventing the compiler from parsing them into the function call, so the Unity code sees the string[] and creates the Java signature properly
-            objParams[0] = value;
-            targetObject = targetObject.Call<AndroidJavaObject>(function, objParams);
+            using var nativeList = valid.EnumerableToNativeList();
+            Set(builder, function, nativeList);
         }
 
         private static AndroidJavaObject ToNativeGender(Gender gender)
         {
-            using var genderNativeClass = new AndroidJavaClass(BidMachineGender);
-            var intValue = (int)gender;
-            using var nativeInt = intValue.GetNativeInt();
-            return genderNativeClass.CallStatic<AndroidJavaObject>(FunctionFromInt, nativeInt);
+            using var genderClass = new AndroidJavaClass(BidMachineGender);
+            var name = gender switch
+            {
+                Gender.FEMALE => BidMachineGenderFemale,
+                Gender.MALE => BidMachineGenderMale,
+                _ => BidMachineGenderOmitted
+            };
+            return genderClass.GetStatic<AndroidJavaObject>(name);
         }
 
         private static AndroidJavaObject ToNativeLocation(Location location)
         {
-            var nativeLocationObject = new AndroidJavaObject(AndroidLocation, string.Empty);
-            nativeLocationObject.Call(FunctionSetLatitude, location.Latitude);
-            nativeLocationObject.Call(FunctionSetLongitude, location.Longitude);
-            return nativeLocationObject;
-        }
-
-        private static void AddParametersFromArray(ref AndroidJavaObject targetObject, IReadOnlyCollection<string> parameters, string addFunction)
-        {
-            if (!ValidateArray(parameters))
-                return;
-
-            foreach (var blockedParameter in parameters)
-            {
-                if (!ValidateString(blockedParameter))
-                    continue;
-
-                targetObject = targetObject.Call<AndroidJavaObject>(addFunction, blockedParameter);
-            }
+            var nativeLocation = new AndroidJavaObject(AndroidLocation, string.Empty);
+            nativeLocation.Call(FunctionSetLatitude, location.Latitude);
+            nativeLocation.Call(FunctionSetLongitude, location.Longitude);
+            return nativeLocation;
         }
 
         private static AndroidJavaObject ToExternalIdsNativeList(IReadOnlyDictionary<string, string> source)
         {
             var nativeList = new AndroidJavaObject(SharedAndroidConstants.ClassArrayList);
-
-            if (source == null)
-                return nativeList;
-
-            if (source.Count == 0)
-                return nativeList;
-            
             foreach (var externalUserId in source)
             {
                 if (!ValidateString(externalUserId.Key) || !ValidateString(externalUserId.Value))
@@ -116,17 +104,12 @@ namespace Chartboost.Mediation.BidMachine.Android
                 }
 
                 using var nativeExternalUserId = new AndroidJavaObject(BidMachineExternalUserId, externalUserId.Key, externalUserId.Value);
-                var added = nativeList.Call<bool>(SharedAndroidConstants.FunctionAdd, nativeExternalUserId);
-                    
-                if (!added)
-                    LogController.Log($"Failed to add external id: {externalUserId.Key}/{externalUserId.Value}", LogLevel.Warning);
+                nativeList.Call<bool>(SharedAndroidConstants.FunctionAdd, nativeExternalUserId);
             }
-
             return nativeList;
         }
 
-        private static bool ValidateString(string value)
-            => !string.IsNullOrEmpty(value) && !string.IsNullOrWhiteSpace(value);
+        private static bool ValidateString(string value) => !string.IsNullOrWhiteSpace(value);
 
         private static bool ValidateArray<T>(IReadOnlyCollection<T> value) => value != null && value.Count != 0;
     }

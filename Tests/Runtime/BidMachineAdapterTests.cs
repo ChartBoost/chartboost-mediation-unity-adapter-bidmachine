@@ -1,84 +1,59 @@
 using System.Collections.Generic;
-using Chartboost.Json;
-using Chartboost.Logging;
 using Chartboost.Mediation.BidMachine;
 using Chartboost.Mediation.BidMachine.Common;
-using Chartboost.Tests.Runtime;
+using Chartboost.Testing;
 using NUnit.Framework;
 
 namespace Chartboost.Tests
 {
     internal class BidMachineAdapterTests
     {
-        [SetUp]
-        public void SetUp()
-            => LogController.LoggingLevel = LogLevel.Debug;
+        [Test]
+        public void Identity() => AdapterContract.AssertIdentity("bidmachine", "BidMachine", BidMachineAdapter.AdapterUnityVersion,
+            BidMachineAdapter.PartnerIdentifier, BidMachineAdapter.PartnerDisplayName, BidMachineAdapter.AdapterNativeVersion, BidMachineAdapter.PartnerSDKVersion);
 
         [Test]
-        public void AdapterNativeVersion()
-            => TestUtilities.TestStringGetter(() => BidMachineAdapter.AdapterNativeVersion);
+        public void TestModeKeepsItsValue()
+            => AdapterContract.AssertKeeps(() => BidMachineAdapter.TestMode, value => BidMachineAdapter.TestMode = value, true, false);
 
         [Test]
-        public void PartnerSDKVersion()
-            => TestUtilities.TestStringGetter(() => BidMachineAdapter.PartnerSDKVersion);
+        public void VerboseLoggingKeepsItsValue()
+            => AdapterContract.AssertKeeps(() => BidMachineAdapter.VerboseLogging, value => BidMachineAdapter.VerboseLogging = value, true, false);
 
+        // BidMachineDefault's setters are silent no-ops, so these only have to not throw.
         [Test]
-        public void PartnerIdentifier()
-            => TestUtilities.TestStringGetter(() => BidMachineAdapter.PartnerIdentifier);
-
-        [Test]
-        public void PartnerDisplayName()
-            => TestUtilities.TestStringGetter(() => BidMachineAdapter.PartnerDisplayName);
-
-        [Test]
-        public void TestMode()
-            => TestUtilities.TestBooleanAccessor(() => BidMachineAdapter.TestMode, value => BidMachineAdapter.TestMode = value);
-        
-        [Test]
-        public void VerboseLogging()
-            => TestUtilities.TestBooleanAccessor(() => BidMachineAdapter.VerboseLogging, value => BidMachineAdapter.VerboseLogging = value);
-        
-        [Test]
-        public void SetTargetingInfo()
+        public void SetTargetingParamsDoesNotThrow()
         {
-            var targetingInfo = new TargetingParams();
+            var targetingParams = new TargetingParams
+            {
+                UserId = "TEST_USER_ID",
+                Gender = Gender.MALE,
+                YearOfBirth = 1990,
+                Location = new Location(30.2672, 97.7431),
+                Country = "United States",
+                City = "Austin",
+                Zip = "73301",
+                Keywords = new[] { "whale", "mobile", "gaming" },
+                BlockedApps = new[] { "com.test.id", "com.test.id2" },
+                BlockedCategories = new[] { "IAB2", "IAB2-3" },
+                BlockedAdvertisers = new[] { "tes.id.2", "test.id.1" },
+                StoreUrl = "https://play.google.com/store/apps/details?id=com.android.chrome",
+                StoreId = "com.android.chrome",
+                StoreCategory = "Utilities",
+                StoreSubCategories = new[] { "Internet", "Browser" },
+                Paid = false,
+                ExternalUserIds = new Dictionary<string, string> { { "Meta", "META_USER_ID" }, { "PLAYFAB", "PLAYFAB_USER_ID" } }
+            };
 
-            targetingInfo.UserId = "TEST_USER_ID";
-            targetingInfo.Gender = Gender.MALE;
-            targetingInfo.YearOfBirth = 1990;
-            // Austin, TX
-            targetingInfo.Location = new Location(30.2672, 97.7431);
-            targetingInfo.Country = "United States";
-            targetingInfo.City = "Austin";
-            targetingInfo.Zip = "73301";
-            targetingInfo.Keywords = new[] { "whale", "mobile", "gaming" };
-            targetingInfo.BlockedApps = new[] { "com.test.id", "com.test.id2" };
-            // https://support.aerserv.com/hc/en-us/articles/207148516-List-of-IAB-Categories
-            targetingInfo.BlockedCategories = new[] { "IAB2", "IAB2-3" };
-            targetingInfo.BlockedAdvertisers = new[] { "tes.id.2", "test.id.1" };
-            targetingInfo.StoreUrl = "https://play.google.com/store/apps/details?id=com.android.chrome";
-            targetingInfo.StoreId = "com.android.chrome";
-            targetingInfo.StoreCategory = "Utilities";
-            targetingInfo.StoreSubCategories = new []{ "Internet", "Browser"};
-            targetingInfo.Paid = false;
-            targetingInfo.ExternalUserIds = new Dictionary<string, string>{ {"Meta", "META_USER_ID"}, {"PLAYFAB", "PLAYFAB_USER_ID"} };
-            
-            LogController.Log(JsonTools.SerializeObject(targetingInfo), LogLevel.Debug);
-            BidMachineAdapter.SetTargetingParams(targetingInfo);
+            Assert.DoesNotThrow(() => BidMachineAdapter.SetTargetingParams(targetingParams));
         }
 
         [Test]
-        public void SetPublisherInfo()
+        public void SetPublisherInfoDoesNotThrow()
         {
-            const string publisherId = "chartboost";
-            const string publisherName = "Chartboost";
-            const string publisherDomain = "chartboost.com";
-            var categories = new[] { "ads", "games", "mobile" };
-            
-            var publisherInfo = new PublisherInfo(publisherId, publisherName, publisherDomain, categories);
-            
-            LogController.Log(JsonTools.SerializeObject(publisherInfo), LogLevel.Debug);
-            BidMachineAdapter.SetPublisherInfo(publisherInfo);
+            var publisherInfo = new PublisherInfo("chartboost", "Chartboost", "chartboost.com", new[] { "ads", "games", "mobile" });
+
+            Assert.DoesNotThrow(() => BidMachineAdapter.SetPublisherInfo(publisherInfo));
         }
     }
 }
